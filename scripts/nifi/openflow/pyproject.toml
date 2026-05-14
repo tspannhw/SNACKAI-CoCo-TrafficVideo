@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling", "hatch-datavolo-nar"]
+build-backend = "hatchling.build"
+
+[project]
+name = "com.snowflake.trafficvideo"
+version = "1.1.0"
+description = "Traffic Video AI Camera Capture processor for Snowflake OpenFlow"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+keywords = ["nifi", "openflow", "traffic", "video", "snowflake", "opencv"]
+authors = [
+  { name = "Timothy Spann", email = "tspann@apache.org" },
+]
+
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "License :: OSI Approved :: Apache Software License",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Framework :: Hatch",
+]
+
+dependencies = []
+
+[project.urls]
+Documentation = "https://github.com/tspannhw"
+Source = "https://github.com/tspannhw"
+
+[tool.hatch.build.targets.nar]
+packages = ["src/CaptureTrafficVideo"]
+
+[tool.hatch.version]
+path = "src/CaptureTrafficVideo/__about__.py"

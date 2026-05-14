@@ -1,0 +1,82 @@
+# Environment and credentials
+.env
+.env.*
+*.pem
+*.key
+*.p8
+credentials.json
+secrets.yaml
+AGENTS.md
+
+# Snowflake
+snowflake_creds*
+connection.toml
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Node/React
+node_modules/
+react-app/node_modules/
+react-app/dist/
+react-app/build/
+.next/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Videos (large files - use stage)
+*.mp4
+*.avi
+*.mov
+*.webm
+*.mkv
+
+# NiFi sensitive configs
+scripts/nifi/*-credentials*
+
+# PID files
+*.pid
+.*.pid
+
+# Cortex Code internal
+.cortex/
+
+# Scratch notes (may contain URLs/tokens)
+of.txt
+of2.txt
+*.scratch
+
+# Local data exports and backups
+backups/
+data/
+
+# NAR build artifacts (large binaries)
+dist/
+scripts/nifi/openflow/dist/
+scripts/nifi/openflow/.hatch/
+
+# Temporary clone dirs
+/tmp/

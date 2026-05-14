@@ -1,0 +1,9 @@
+# Traffic Video AI - Python dependencies
+requests>=2.31.0
+python-dotenv>=1.0.0
+snowflake-connector-python>=3.6.0
+cryptography>=41.0.0
+
+# API server
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0

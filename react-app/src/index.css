@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', monospace;
+  -webkit-font-smoothing: antialiased;
+}
+
+.gradient-header {
+  background: linear-gradient(135deg, #042e41 0%, #29B5E8 100%);
+}
+
+.card-glow {
+  box-shadow: 0 0 20px rgba(41, 181, 232, 0.1);
+}
+
+.card-glow:hover {
+  box-shadow: 0 0 30px rgba(41, 181, 232, 0.2);
+}
+
+@keyframes slide-in-right {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+.animate-slide-in {
+  animation: slide-in-right 0.2s ease-out;
+}

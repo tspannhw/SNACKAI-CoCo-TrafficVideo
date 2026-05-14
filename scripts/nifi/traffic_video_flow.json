@@ -1,0 +1,1113 @@
+{
+  "flowContents": {
+    "identifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+    "name": "Traffic Video Capture & Analysis Pipeline (511NY)",
+    "comments": "Captures traffic camera video from 511NY API, uploads to Snowflake internal stage, and triggers Cortex AI analysis. NiFi 2.x compatible. Timer: every 5 minutes.",
+    "position": {
+      "x": 0,
+      "y": 0
+    },
+    "processGroups": [],
+    "remoteProcessGroups": [],
+    "processors": [
+      {
+        "identifier": "2591cf8f-51d8-437d-a0ed-377094e96f6a",
+        "name": "01 - Generate Trigger (Every 5 Min)",
+        "comments": "Timer-driven trigger to initiate 511NY camera API polling every 5 minutes",
+        "type": "org.apache.nifi.processors.standard.GenerateFlowFile",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "File Size": "0B",
+          "Batch Size": "1",
+          "Unique FlowFiles": "false",
+          "Custom Text": "{\"trigger\": \"511ny_camera_poll\", \"timestamp\": \"${now():format('yyyy-MM-dd HH:mm:ss')}\"}"
+        },
+        "propertyDescriptors": {},
+        "schedulingPeriod": "5 min",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "position": {
+          "x": 100,
+          "y": 100
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "PROCESSOR",
+        "style": {}
+      },
+      {
+        "identifier": "8aed02a6-1f1f-4ee2-9ca0-dd29139b186a",
+        "name": "02 - Fetch 511NY Cameras API",
+        "comments": "GET request to 511NY GetCameras endpoint. Requires parameter 'api.511ny.key' to be set. Rate limit: 10 calls/60s.",
+        "type": "org.apache.nifi.processors.standard.InvokeHTTP",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "HTTP Method": "GET",
+          "Remote URL": "https://511ny.org/api/getcameras?key=#{api.511ny.key}&format=json",
+          "Connection Timeout": "30 secs",
+          "Read Timeout": "60 secs",
+          "Include Date Header": "true",
+          "Follow Redirects": "true",
+          "Content-Type": "application/json"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "Original",
+          "Retry",
+          "No Retry",
+          "Failure"
+        ],
+        "position": {
+          "x": 100,
+          "y": 300
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {}
+      },
+      {
+        "identifier": "a73819b4-024c-46b7-886e-9896346bb9ac",
+        "name": "03 - Split JSON Array into Camera Records",
+        "comments": "511NY returns a flat JSON array of camera objects. Split each element into its own FlowFile for individual processing.",
+        "type": "org.apache.nifi.processors.standard.SplitJson",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "JsonPath Expression": "$[*]",
+          "Null Value Representation": "empty string"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 2,
+        "autoTerminatedRelationships": [
+          "original",
+          "failure"
+        ],
+        "position": {
+          "x": 100,
+          "y": 500
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {}
+      },
+      {
+        "identifier": "50c1f5a7-1692-48ba-a62d-48e60928976f",
+        "name": "04 - Extract Camera Fields (EvaluateJsonPath)",
+        "comments": "Extract key fields from each camera JSON object into FlowFile attributes. Note: 511NY uses PascalCase field names (ID, Name, VideoUrl, Latitude, Longitude, RoadwayName, DirectionOfTravel, Disabled, Blocked).",
+        "type": "org.apache.nifi.processors.standard.EvaluateJsonPath",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "Destination": "flowfile-attribute",
+          "Return Type": "auto-detect",
+          "Null Value Representation": "empty string",
+          "camera_id": "$.ID",
+          "camera_name": "$.Name",
+          "video_url": "$.VideoUrl",
+          "lat": "$.Latitude",
+          "lon": "$.Longitude",
+          "roadway": "$.RoadwayName",
+          "direction": "$.DirectionOfTravel",
+          "image_url": "$.Url",
+          "disabled": "$.Disabled",
+          "blocked": "$.Blocked"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 4,
+        "autoTerminatedRelationships": [
+          "failure",
+          "unmatched"
+        ],
+        "position": {
+          "x": 100,
+          "y": 700
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {}
+      },
+      {
+        "identifier": "d80fb3b0-5a44-4736-a661-fd897ab05eda",
+        "name": "05 - Route: Has VideoUrl & Not Disabled/Blocked",
+        "comments": "Only process cameras that have a non-empty VideoUrl AND are not Disabled or Blocked. Mirrors the Python script filter logic.",
+        "type": "org.apache.nifi.processors.standard.RouteOnAttribute",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "Routing Strategy": "Route to Property name",
+          "has_video": "${video_url:isEmpty():not():and(${disabled:toLower():equals('false')}):and(${blocked:toLower():equals('false')})}"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 2,
+        "autoTerminatedRelationships": [
+          "unmatched"
+        ],
+        "position": {
+          "x": 100,
+          "y": 900
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {}
+      },
+      {
+        "identifier": "3d8d2906-d992-475d-8e52-84448616b81c",
+        "name": "06 - FFmpeg: Capture 30s Video Clip",
+        "comments": "Execute ffmpeg to capture a 30-second MP4 clip from the camera's live video stream. Max file size 50MB. Output naming: traffic_{camera_id}_{timestamp}.mp4. Requires ffmpeg installed on NiFi host.",
+        "type": "org.apache.nifi.processors.standard.ExecuteStreamCommand",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "Command Path": "/usr/bin/bash",
+          "Command Arguments": "-c;ffmpeg -y -i \"${video_url}\" -t 30 -c copy -movflags +faststart -fs 50000000 /tmp/traffic_${camera_id}_${now():format('yyyyMMdd_HHmmss')}.mp4 2>/dev/null && cat /tmp/traffic_${camera_id}_${now():format('yyyyMMdd_HHmmss')}.mp4",
+          "Argument Delimiter": ";",
+          "Working Directory": "/tmp",
+          "Output Destination Attribute": "",
+          "Ignore STDIN": "false"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "60 sec",
+        "yieldDuration": "5 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 3,
+        "autoTerminatedRelationships": [
+          "nonzero status"
+        ],
+        "position": {
+          "x": 100,
+          "y": 1100
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {}
+      },
+      {
+        "identifier": "1e9e5a89-68ab-431d-af47-e8f5bbadc969",
+        "name": "07 - Set Output Filename Attribute",
+        "comments": "Set the filename attribute for the captured video file to match the naming convention used downstream.",
+        "type": "org.apache.nifi.processors.standard.UpdateAttribute",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "filename": "traffic_${camera_id}_${now():format('yyyyMMdd_HHmmss')}.mp4",
+          "mime.type": "video/mp4",
+          "capture_timestamp": "${now():format('yyyy-MM-dd HH:mm:ss')}",
+          "batch_id": "${UUID()}"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 2,
+        "autoTerminatedRelationships": [],
+        "position": {
+          "x": 100,
+          "y": 1300
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {}
+      },
+      {
+        "identifier": "2fb2d859-d244-420e-a8e8-0b512f9935ae",
+        "name": "08 - Insert Camera Metadata to Snowflake",
+        "comments": "INSERT camera record into DEMO.DEMO.TRAFFIC_CAMERAS_511NY with current metadata. Uses the Snowflake JDBC controller service.",
+        "type": "org.apache.nifi.processors.standard.PutSQL",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "JDBC Connection Pool": "#{snowflake.dbcp.service.id}",
+          "SQL Statement": "MERGE INTO DEMO.DEMO.TRAFFIC_CAMERAS_511NY AS tgt USING (SELECT ? AS camera_id, ? AS camera_name, ? AS video_url, ? AS latitude, ? AS longitude, ? AS roadway_name, ? AS direction_of_travel, ? AS image_url, CURRENT_TIMESTAMP() AS updated_ts) AS src ON tgt.camera_id = src.camera_id WHEN MATCHED THEN UPDATE SET camera_name = src.camera_name, video_url = src.video_url, latitude = src.latitude, longitude = src.longitude, roadway_name = src.roadway_name, direction_of_travel = src.direction_of_travel, image_url = src.image_url, updated_ts = src.updated_ts WHEN NOT MATCHED THEN INSERT (camera_id, camera_name, video_url, latitude, longitude, roadway_name, direction_of_travel, image_url, updated_ts) VALUES (src.camera_id, src.camera_name, src.video_url, src.latitude, src.longitude, src.roadway_name, src.direction_of_travel, src.image_url, src.updated_ts)",
+          "Support Fragmented Transactions": "false",
+          "sql.args.1.value": "${camera_id}",
+          "sql.args.1.type": "12",
+          "sql.args.2.value": "${camera_name}",
+          "sql.args.2.type": "12",
+          "sql.args.3.value": "${video_url}",
+          "sql.args.3.type": "12",
+          "sql.args.4.value": "${lat}",
+          "sql.args.4.type": "8",
+          "sql.args.5.value": "${lon}",
+          "sql.args.5.type": "8",
+          "sql.args.6.value": "${roadway}",
+          "sql.args.6.type": "12",
+          "sql.args.7.value": "${direction}",
+          "sql.args.7.type": "12",
+          "sql.args.8.value": "${image_url}",
+          "sql.args.8.type": "12"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 2,
+        "autoTerminatedRelationships": [
+          "retry",
+          "failure"
+        ],
+        "position": {
+          "x": 100,
+          "y": 1500
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {}
+      },
+      {
+        "identifier": "448436d2-0b4d-4442-bf57-aebe60f0a792",
+        "name": "09 - PUT Video to @DEMO.DEMO.VIDEOS Stage",
+        "comments": "Upload the captured MP4 video file to the Snowflake internal stage @DEMO.DEMO.VIDEOS. Uses PUT command via ExecuteSQL. The FlowFile content (MP4 binary) is written to /tmp first, then PUT to stage.",
+        "type": "org.apache.nifi.processors.standard.PutSQL",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "JDBC Connection Pool": "#{snowflake.dbcp.service.id}",
+          "SQL Statement": "PUT file:///tmp/traffic_${camera_id}_${now():format('yyyyMMdd_HHmmss')}.mp4 @DEMO.DEMO.VIDEOS AUTO_COMPRESS=FALSE OVERWRITE=TRUE",
+          "Support Fragmented Transactions": "false"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 2,
+        "autoTerminatedRelationships": [
+          "retry",
+          "failure"
+        ],
+        "position": {
+          "x": 100,
+          "y": 1700
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {}
+      },
+      {
+        "identifier": "b3f1f576-d1c1-4406-9ae5-ba7b0541ba3c",
+        "name": "10 - INSERT Pending Video Record",
+        "comments": "Insert a record into DEMO.DEMO.TRAFFIC_VIDEOS with status='PENDING' to track the uploaded video and trigger downstream AI analysis.",
+        "type": "org.apache.nifi.processors.standard.PutSQL",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "JDBC Connection Pool": "#{snowflake.dbcp.service.id}",
+          "SQL Statement": "INSERT INTO DEMO.DEMO.TRAFFIC_VIDEOS (video_id, camera_id, camera_name, filename, video_url, latitude, longitude, roadway_name, direction_of_travel, capture_timestamp, duration_seconds, status, created_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 30, 'PENDING', CURRENT_TIMESTAMP())",
+          "Support Fragmented Transactions": "false",
+          "sql.args.1.value": "${batch_id}",
+          "sql.args.1.type": "12",
+          "sql.args.2.value": "${camera_id}",
+          "sql.args.2.type": "12",
+          "sql.args.3.value": "${camera_name}",
+          "sql.args.3.type": "12",
+          "sql.args.4.value": "${filename}",
+          "sql.args.4.type": "12",
+          "sql.args.5.value": "${video_url}",
+          "sql.args.5.type": "12",
+          "sql.args.6.value": "${lat}",
+          "sql.args.6.type": "8",
+          "sql.args.7.value": "${lon}",
+          "sql.args.7.type": "8",
+          "sql.args.8.value": "${roadway}",
+          "sql.args.8.type": "12",
+          "sql.args.9.value": "${direction}",
+          "sql.args.9.type": "12",
+          "sql.args.10.value": "${capture_timestamp}",
+          "sql.args.10.type": "12"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 2,
+        "autoTerminatedRelationships": [
+          "retry",
+          "failure"
+        ],
+        "position": {
+          "x": 100,
+          "y": 1900
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {}
+      },
+      {
+        "identifier": "de3dc4de-3dc8-41f6-af57-faf188349e2d",
+        "name": "11 - CALL ANALYZE_TRAFFIC_VIDEO Stored Procedure",
+        "comments": "Invoke the Snowflake stored procedure DEMO.DEMO.ANALYZE_TRAFFIC_VIDEO(filename) which uses Cortex AI (gemini-2.5-flash) to analyze the video content for traffic conditions, vehicle counts, incidents, etc.",
+        "type": "org.apache.nifi.processors.standard.PutSQL",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "JDBC Connection Pool": "#{snowflake.dbcp.service.id}",
+          "SQL Statement": "CALL DEMO.DEMO.ANALYZE_TRAFFIC_VIDEO(?)",
+          "Support Fragmented Transactions": "false",
+          "sql.args.1.value": "${filename}",
+          "sql.args.1.type": "12"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "60 sec",
+        "yieldDuration": "5 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "retry",
+          "failure"
+        ],
+        "position": {
+          "x": 100,
+          "y": 2100
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {}
+      },
+      {
+        "identifier": "9dd44fd6-780b-417e-8bd8-3101a3729555",
+        "name": "12 - Notify Slack #edge-alerts",
+        "comments": "Send a notification to the #edge-alerts Slack channel via webhook when a video has been captured and analyzed. Includes camera name, roadway, and filename.",
+        "type": "org.apache.nifi.processors.standard.InvokeHTTP",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "HTTP Method": "POST",
+          "Remote URL": "#{slack.webhook.url}",
+          "Content-Type": "application/json",
+          "Request Body": "{\"text\": \":movie_camera: *Traffic Video Captured & Analyzed*\\n>Camera: ${camera_name}\\n>Roadway: ${roadway} (${direction})\\n>File: `${filename}`\\n>Location: ${lat}, ${lon}\\n>Timestamp: ${capture_timestamp}\"}",
+          "Connection Timeout": "10 secs",
+          "Read Timeout": "10 secs"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 2,
+        "autoTerminatedRelationships": [
+          "Response",
+          "Original",
+          "Retry",
+          "No Retry",
+          "Failure"
+        ],
+        "position": {
+          "x": 100,
+          "y": 2300
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {}
+      },
+      {
+        "identifier": "a4eb2fd8-1885-4bb6-9b20-0ac068812432",
+        "name": "13 - Log Success (Terminal)",
+        "comments": "Log successful pipeline completion for monitoring and debugging.",
+        "type": "org.apache.nifi.processors.standard.LogAttribute",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "Log Level": "info",
+          "Attributes to Log": "camera_id,camera_name,filename,roadway,direction,batch_id",
+          "Log Payload": "false",
+          "Log prefix": "TRAFFIC_VIDEO_SUCCESS"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "success"
+        ],
+        "position": {
+          "x": 100,
+          "y": 2500
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {}
+      }
+    ],
+    "connections": [
+      {
+        "identifier": "d4696ef3-252f-42ef-94bf-a5f2d5b8afa6",
+        "name": "Trigger \u2192 Fetch API",
+        "source": {
+          "id": "2591cf8f-51d8-437d-a0ed-377094e96f6a",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "destination": {
+          "id": "8aed02a6-1f1f-4ee2-9ca0-dd29139b186a",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "1 GB",
+        "flowFileExpiration": "0 sec",
+        "position": {
+          "x": 100,
+          "y": 200
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "CONNECTION",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "prioritizers": [],
+        "bends": []
+      },
+      {
+        "identifier": "a9cb3941-a050-4e38-b089-455d6af53e13",
+        "name": "API Response \u2192 Split JSON",
+        "source": {
+          "id": "8aed02a6-1f1f-4ee2-9ca0-dd29139b186a",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "destination": {
+          "id": "a73819b4-024c-46b7-886e-9896346bb9ac",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "selectedRelationships": [
+          "Response"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "1 GB",
+        "flowFileExpiration": "0 sec",
+        "position": {
+          "x": 100,
+          "y": 400
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "CONNECTION",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "prioritizers": [],
+        "bends": []
+      },
+      {
+        "identifier": "b4a8505a-9d54-4187-9c8d-21eef4f8f654",
+        "name": "Split Records \u2192 Extract Fields",
+        "source": {
+          "id": "a73819b4-024c-46b7-886e-9896346bb9ac",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "destination": {
+          "id": "50c1f5a7-1692-48ba-a62d-48e60928976f",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "selectedRelationships": [
+          "split"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "1 GB",
+        "flowFileExpiration": "0 sec",
+        "position": {
+          "x": 100,
+          "y": 600
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "CONNECTION",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "prioritizers": [],
+        "bends": []
+      },
+      {
+        "identifier": "dbd9e6e7-92ee-4da6-91d3-3d0381e3111e",
+        "name": "Extracted Fields \u2192 Route Filter",
+        "source": {
+          "id": "50c1f5a7-1692-48ba-a62d-48e60928976f",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "destination": {
+          "id": "d80fb3b0-5a44-4736-a661-fd897ab05eda",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "selectedRelationships": [
+          "matched"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "1 GB",
+        "flowFileExpiration": "0 sec",
+        "position": {
+          "x": 100,
+          "y": 800
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "CONNECTION",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "prioritizers": [],
+        "bends": []
+      },
+      {
+        "identifier": "7f95d6cd-a0f6-428a-9fd1-c35e79b0eb57",
+        "name": "Valid Cameras \u2192 FFmpeg Capture",
+        "source": {
+          "id": "d80fb3b0-5a44-4736-a661-fd897ab05eda",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "destination": {
+          "id": "3d8d2906-d992-475d-8e52-84448616b81c",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "selectedRelationships": [
+          "has_video"
+        ],
+        "backPressureObjectThreshold": 100,
+        "backPressureDataSizeThreshold": "5 GB",
+        "flowFileExpiration": "10 min",
+        "position": {
+          "x": 100,
+          "y": 1000
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "CONNECTION",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "prioritizers": [],
+        "bends": []
+      },
+      {
+        "identifier": "ea4743c5-d438-4ef6-9698-c07c4320b787",
+        "name": "FFmpeg Output \u2192 Set Filename",
+        "source": {
+          "id": "3d8d2906-d992-475d-8e52-84448616b81c",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "destination": {
+          "id": "1e9e5a89-68ab-431d-af47-e8f5bbadc969",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "selectedRelationships": [
+          "output stream"
+        ],
+        "backPressureObjectThreshold": 100,
+        "backPressureDataSizeThreshold": "10 GB",
+        "flowFileExpiration": "0 sec",
+        "position": {
+          "x": 100,
+          "y": 1200
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "CONNECTION",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "prioritizers": [],
+        "bends": []
+      },
+      {
+        "identifier": "31966ba7-f0a8-4b79-814f-ea5d7159bf86",
+        "name": "Set Filename \u2192 Insert Camera Metadata",
+        "source": {
+          "id": "1e9e5a89-68ab-431d-af47-e8f5bbadc969",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "destination": {
+          "id": "2fb2d859-d244-420e-a8e8-0b512f9935ae",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "backPressureObjectThreshold": 1000,
+        "backPressureDataSizeThreshold": "1 GB",
+        "flowFileExpiration": "0 sec",
+        "position": {
+          "x": 100,
+          "y": 1400
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "CONNECTION",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "prioritizers": [],
+        "bends": []
+      },
+      {
+        "identifier": "2f67c0be-6d82-4e76-bc40-b4aefd59746e",
+        "name": "Camera Metadata \u2192 PUT to Stage",
+        "source": {
+          "id": "2fb2d859-d244-420e-a8e8-0b512f9935ae",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "destination": {
+          "id": "448436d2-0b4d-4442-bf57-aebe60f0a792",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "backPressureObjectThreshold": 100,
+        "backPressureDataSizeThreshold": "10 GB",
+        "flowFileExpiration": "0 sec",
+        "position": {
+          "x": 100,
+          "y": 1600
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "CONNECTION",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "prioritizers": [],
+        "bends": []
+      },
+      {
+        "identifier": "b96577bb-0f6b-4bc5-866e-3004a9cea5e2",
+        "name": "Stage Upload \u2192 Insert Video Record",
+        "source": {
+          "id": "448436d2-0b4d-4442-bf57-aebe60f0a792",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "destination": {
+          "id": "b3f1f576-d1c1-4406-9ae5-ba7b0541ba3c",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "backPressureObjectThreshold": 1000,
+        "backPressureDataSizeThreshold": "1 GB",
+        "flowFileExpiration": "0 sec",
+        "position": {
+          "x": 100,
+          "y": 1800
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "CONNECTION",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "prioritizers": [],
+        "bends": []
+      },
+      {
+        "identifier": "19e4678a-a19c-4eae-914e-091b5ed0e648",
+        "name": "Video Record \u2192 Call Analysis SP",
+        "source": {
+          "id": "b3f1f576-d1c1-4406-9ae5-ba7b0541ba3c",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "destination": {
+          "id": "de3dc4de-3dc8-41f6-af57-faf188349e2d",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "backPressureObjectThreshold": 100,
+        "backPressureDataSizeThreshold": "1 GB",
+        "flowFileExpiration": "0 sec",
+        "position": {
+          "x": 100,
+          "y": 2000
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "CONNECTION",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "prioritizers": [],
+        "bends": []
+      },
+      {
+        "identifier": "c8035273-0738-437c-b398-6a6d00640087",
+        "name": "Analysis Complete \u2192 Slack Notify",
+        "source": {
+          "id": "de3dc4de-3dc8-41f6-af57-faf188349e2d",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "destination": {
+          "id": "9dd44fd6-780b-417e-8bd8-3101a3729555",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "backPressureObjectThreshold": 1000,
+        "backPressureDataSizeThreshold": "1 GB",
+        "flowFileExpiration": "0 sec",
+        "position": {
+          "x": 100,
+          "y": 2200
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "CONNECTION",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "prioritizers": [],
+        "bends": []
+      },
+      {
+        "identifier": "c44b3a69-eca3-4772-b840-3069ee87ecd6",
+        "name": "Slack Notified \u2192 Log Success",
+        "source": {
+          "id": "9dd44fd6-780b-417e-8bd8-3101a3729555",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "destination": {
+          "id": "a4eb2fd8-1885-4bb6-9b20-0ac068812432",
+          "type": "PROCESSOR",
+          "groupId": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+          "name": ""
+        },
+        "selectedRelationships": [
+          "Response",
+          "Original",
+          "No Retry"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "1 GB",
+        "flowFileExpiration": "0 sec",
+        "position": {
+          "x": 100,
+          "y": 2400
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "CONNECTION",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "prioritizers": [],
+        "bends": []
+      }
+    ],
+    "labels": [
+      {
+        "identifier": "23da06ab-61b0-45a8-a17f-92aa1b0bb7ce",
+        "label": "Traffic Video Capture & AI Analysis Pipeline\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\nSource: 511NY Traffic Camera API\nTarget: Snowflake @DEMO.DEMO.VIDEOS stage\nAI: DEMO.DEMO.ANALYZE_TRAFFIC_VIDEO (Cortex AI)\nAlert: Slack #edge-alerts\nSchedule: Every 5 minutes\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+        "position": {
+          "x": 400,
+          "y": 50
+        },
+        "width": 500,
+        "height": 180,
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "LABEL",
+        "style": {}
+      },
+      {
+        "identifier": "3429716c-2e2c-40d5-aba9-f579792f65c3",
+        "label": "\u2500\u2500 DATA INGESTION \u2500\u2500\nFetch cameras \u2192 Split \u2192 Filter valid",
+        "position": {
+          "x": 400,
+          "y": 300
+        },
+        "width": 350,
+        "height": 60,
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "LABEL",
+        "style": {}
+      },
+      {
+        "identifier": "4c14f025-8114-4d09-afa4-6af0601fe249",
+        "label": "\u2500\u2500 VIDEO CAPTURE \u2500\u2500\nFFmpeg 30s clip \u2192 Set filename \u2192 Metadata",
+        "position": {
+          "x": 400,
+          "y": 1100
+        },
+        "width": 350,
+        "height": 60,
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "LABEL",
+        "style": {}
+      },
+      {
+        "identifier": "77643226-038e-4620-90b0-deed86a6259d",
+        "label": "\u2500\u2500 SNOWFLAKE LOAD & AI \u2500\u2500\nPUT to stage \u2192 Track record \u2192 Cortex AI analysis",
+        "position": {
+          "x": 400,
+          "y": 1700
+        },
+        "width": 350,
+        "height": 60,
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "LABEL",
+        "style": {}
+      }
+    ],
+    "controllerServices": [
+      {
+        "identifier": "03e4bc3a-fd0f-4891-aed1-6526cae9d5df",
+        "name": "Snowflake JDBC Connection Pool",
+        "comments": "JDBC connection pool for Snowflake. Configure with your account URL, warehouse (INGEST), database (DEMO), schema (DEMO), and key-pair authentication. Do NOT use password auth in production.",
+        "type": "org.apache.nifi.dbcp.DBCPConnectionPool",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-dbcp-service-nar",
+          "version": "2026.5.8.8"
+        },
+        "properties": {
+          "Database Connection URL": "jdbc:snowflake://#{snowflake.account.url}/?db=DEMO&schema=DEMO&warehouse=INGEST&role=#{snowflake.role}",
+          "Database Driver Class Name": "net.snowflake.client.jdbc.SnowflakeDriver",
+          "database-driver-locations": "/opt/nifi/drivers/snowflake-jdbc.jar",
+          "Database User": "#{snowflake.user}",
+          "Private Key File": "#{snowflake.private.key.path}",
+          "Private Key Password": "#{snowflake.private.key.password}",
+          "Max Wait Time": "30 secs",
+          "Max Total Connections": "10",
+          "Validation query": "SELECT 1"
+        },
+        "groupIdentifier": "6854a1a5-14ba-4cb3-8413-cb5893609d3c",
+        "componentType": "CONTROLLER_SERVICE",
+        "propertyDescriptors": {},
+        "scheduledState": "DISABLED"
+      }
+    ],
+    "parameterContexts": [
+      {
+        "identifier": "9cf41379-0a52-4a5f-af63-076b0d1024d8",
+        "name": "Traffic Video Pipeline Parameters",
+        "description": "Parameters for the 511NY Traffic Video Capture pipeline. All sensitive values should use Parameter Providers (e.g., AWS Secrets Manager, HashiCorp Vault).",
+        "parameters": [
+          {
+            "name": "api.511ny.key",
+            "description": "Developer API key for 511NY (register at https://511ny.org). Sensitive - use a Parameter Provider.",
+            "sensitive": true,
+            "value": null,
+            "provided": false
+          },
+          {
+            "name": "snowflake.account.url",
+            "description": "Snowflake account URL (e.g., abc12345.us-east-1.snowflakecomputing.com)",
+            "sensitive": false,
+            "value": null,
+            "provided": false
+          },
+          {
+            "name": "snowflake.user",
+            "description": "Snowflake service account username for NiFi",
+            "sensitive": false,
+            "value": null,
+            "provided": false
+          },
+          {
+            "name": "snowflake.role",
+            "description": "Snowflake role for the NiFi service account",
+            "sensitive": false,
+            "value": "DEMO_ROLE",
+            "provided": false
+          },
+          {
+            "name": "snowflake.private.key.path",
+            "description": "Path to RSA private key file for key-pair authentication",
+            "sensitive": false,
+            "value": "/opt/nifi/certs/snowflake_rsa_key.p8",
+            "provided": false
+          },
+          {
+            "name": "snowflake.private.key.password",
+            "description": "Passphrase for the RSA private key. Sensitive - use a Parameter Provider.",
+            "sensitive": true,
+            "value": null,
+            "provided": false
+          },
+          {
+            "name": "snowflake.dbcp.service.id",
+            "description": "ID of the Snowflake DBCP controller service (auto-populated on import)",
+            "sensitive": false,
+            "value": "snowflake-dbcp",
+            "provided": false
+          },
+          {
+            "name": "slack.webhook.url",
+            "description": "Slack webhook URL for #edge-alerts channel notifications",
+            "sensitive": true,
+            "value": null,
+            "provided": false
+          },
+          {
+            "name": "ffmpeg.path",
+            "description": "Path to ffmpeg binary on the NiFi host",
+            "sensitive": false,
+            "value": "/usr/bin/ffmpeg",
+            "provided": false
+          },
+          {
+            "name": "video.capture.duration.seconds",
+            "description": "Duration of video capture from each camera (seconds)",
+            "sensitive": false,
+            "value": "30",
+            "provided": false
+          },
+          {
+            "name": "video.max.filesize.bytes",
+            "description": "Maximum video file size in bytes (50MB default)",
+            "sensitive": false,
+            "value": "50000000",
+            "provided": false
+          }
+        ]
+      }
+    ],
+    "flowEncodingVersion": "1.0",
+    "parameterProviders": [],
+    "flowAnalysisRules": [],
+    "componentType": "PROCESS_GROUP",
+    "inputPorts": [],
+    "outputPorts": [],
+    "funnels": [],
+    "variables": {},
+    "defaultFlowFileExpiration": "0 sec",
+    "defaultBackPressureObjectThreshold": 10000,
+    "defaultBackPressureDataSizeThreshold": "1 GB",
+    "parameterContextName": "Traffic Video Pipeline Parameters"
+  },
+  "externalControllerServices": {},
+  "snapshotMetadata": {
+    "author": "Timothy Spann",
+    "comments": "Traffic Video Capture & Analysis Pipeline - 511NY cameras to Snowflake with Cortex AI analysis",
+    "version": 1,
+    "timestamp": 1746460800000
+  }
+}
