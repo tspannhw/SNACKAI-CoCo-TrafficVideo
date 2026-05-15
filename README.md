@@ -118,6 +118,8 @@ trafficvideo/
 | Data Platform | Snowflake | Storage, compute, AI functions |
 | Capture | OpenCV (Python) | HLS stream snapshot capture |
 | Orchestration | Snowflake OpenFlow | NiFi 2.x CaptureTrafficVideo processor |
+| Semantic View | TRAFFIC_VIDEO_SEMANTIC_VIEW | Business-friendly query layer |
+| Cortex Agent | TRAFFIC_VIDEO_AGENT | Conversational traffic analyst |
 | API Backend | FastAPI + uvicorn | Serves Snowflake data to React |
 | Dashboard | Streamlit | Python-native analytics dashboard |
 | Dashboard | React + Tailwind | Modern web application |
